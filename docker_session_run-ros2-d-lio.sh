@@ -10,12 +10,17 @@ BAG_OUTPUT_CONTAINER='/ros2_ws/recordings'
 RECORDED_BAG_NAME="recorded-D-LIO"
 HDMAPPING_OUT_NAME="output_hdmapping"
 
-LIDAR_TOPIC=/livox/pointcloud
-IMU_TOPIC=/livox/imu
+# Benchmark canonical bag (Hesai QT64 as PointCloud2 with uint32 `t` [ns] relative
+# to the header stamp, the first point; 400 Hz IMU in the lidar frame, both with
+# frame_id "lidar"). lidar_type ouster reads `t`. The dlio_node parameters below
+# are D-LIO's own dlio_college_launch.py (Newer College, Ouster, handheld) with
+# only the sensor description changed: topics, rates, lidar type, 0.5-60 m.
+LIDAR_TOPIC=/lidar/pointcloud
+IMU_TOPIC=/lidar/imu
 HZ_CLOUD=10.0
-HZ_IMU=200.0
-LIDAR_TYPE=livox
-CALIBRATION_TIME=1.0
+HZ_IMU=400.0
+LIDAR_TYPE=ouster
+CALIBRATION_TIME=0.0
 
 usage() {
   echo "Usage:"
@@ -28,8 +33,8 @@ usage() {
   echo "If no arguments are provided, a GUI file selector will be used."
   echo
   echo "Environment variables:"
-  echo "  LIDAR_TOPIC       - input PointCloud2 topic   (default: /livox/pointcloud)"
-  echo "  IMU_TOPIC         - input IMU topic            (default: /livox/imu)"
+  echo "  LIDAR_TOPIC       - input PointCloud2 topic   (default: /lidar/pointcloud)"
+  echo "  IMU_TOPIC         - input IMU topic            (default: /lidar/imu)"
   echo "  HZ_CLOUD          - LiDAR frequency in Hz      (default: 10.0)"
   echo "  HZ_IMU            - IMU frequency in Hz         (default: 200.0)"
   echo "  LIDAR_TYPE        - LiDAR type (ouster/hesai)   (default: ouster)"
@@ -141,9 +146,8 @@ source /opt/ros/humble/setup.bash
 source /ros2_ws/install/setup.bash
 
 # Publish identity static transforms: common sensor frames -> base_link
-ros2 run tf2_ros static_transform_publisher 0 0 0 0 0 0 base_link livox_frame --ros-args -p use_sim_time:=true &
-ros2 run tf2_ros static_transform_publisher 0 0 0 0 0 0 base_link imu_link --ros-args -p use_sim_time:=true &
-echo "[tf] Static transforms published (livox_frame, imu_link -> base_link)"
+ros2 run tf2_ros static_transform_publisher 0 0 0 0 0 0 base_link lidar --ros-args -p use_sim_time:=true &
+echo "[tf] Static transform published (lidar -> base_link, identity: the canonical IMU is in the lidar frame)"
 
 sleep 3
 ros2 run dlio dlio_node --ros-args \
@@ -156,25 +160,31 @@ ros2 run dlio dlio_node --ros-args \
   -p base_frame_id:=base_link \
   -p odom_frame_id:=odom \
   -p use_sim_time:=true \
-  -p gyr_dev:=0.00117396706572 \
+  -p in_cloud_aux:=/nada \
+  -p aux_lidar_en:=false \
+  -p map_frame_id:=map \
+  -p gyr_dev:=0.0517396706572 \
   -p gyr_rw_dev:=2.66e-07 \
-  -p acc_dev:=0.0115432018302 \
-  -p acc_rw_dev:=0.0000333 \
-  -p keyframe_dist:=1.0 \
-  -p keyframe_rot:=25.0 \
-  -p tdfGridSizeX_low:=-100.0 \
+  -p acc_dev:=0.05115432018302 \
+  -p acc_rw_dev:=0.000000333 \
+  -p keyframe_dist:=2.0 \
+  -p keyframe_rot:=45.0 \
+  -p tdfGridSizeX_low:=-50.0 \
   -p tdfGridSizeX_high:=100.0 \
-  -p tdfGridSizeY_low:=-100.0 \
-  -p tdfGridSizeY_high:=100.0 \
-  -p tdfGridSizeZ_low:=-30.0 \
-  -p tdfGridSizeZ_high:=30.0 \
-  -p solver_max_iter:=100 \
-  -p solver_max_threads:=12 \
-  -p min_range:=1.0 \
-  -p max_range:=100.0 \
-  -p leaf_size:=-1.0 \
-  -p robust_kernel_scale:=5.0 \
+  -p tdfGridSizeY_low:=-50.0 \
+  -p tdfGridSizeY_high:=50.0 \
+  -p tdfGridSizeZ_low:=-50.0 \
+  -p tdfGridSizeZ_high:=50.0 \
+  -p solver_max_iter:=500 \
+  -p solver_max_threads:=20 \
+  -p min_range:=0.5 \
+  -p max_range:=60.0 \
+  -p pc_downsampling:=1 \
+  -p robust_kernel_scale:=1.0 \
+  -p kGridMarginFactor:=0.8 \
+  -p maxload:=100.0 \
   -p maxCells:=100000 \
+  -p leaf_size:=-1.0 \
   -p timestamp_mode:=START_OF_SCAN
 '\'' C-m
 
